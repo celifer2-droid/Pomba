@@ -1,0 +1,65 @@
+name: Compilar Pomba
+on:
+  workflow_dispatch:
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Descargar Thunderbird 26.1
+        run: git clone --depth 1 --branch THUNDERBIRD_26_1 https://github.com/thunderbird/thunderbird-android src
+
+      - name: Poner nombre e icono de Pomba
+        working-directory: src
+        run: |
+          R=app-thunderbird/src/debug/res
+          mkdir -p $R/mipmap-anydpi-v26
+          sed -i 's/>Thunderbird Debug</>Pomba</' $R/values/strings.xml
+          grep -q '>Pomba<' $R/values/strings.xml
+
+          cat > $R/mipmap-anydpi-v26/ic_launcher.xml <<'XML'
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@drawable/pomba_fondo" />
+              <foreground android:drawable="@drawable/pomba_paloma" />
+              <monochrome android:drawable="@drawable/pomba_paloma" />
+          </adaptive-icon>
+          XML
+
+          cat > $R/drawable/pomba_fondo.xml <<'XML'
+          <shape xmlns:android="http://schemas.android.com/apk/res/android">
+              <gradient android:angle="315" android:startColor="#3FA9FF" android:endColor="#0A55D6" />
+          </shape>
+          XML
+
+          cat > $R/drawable/pomba_paloma.xml <<'XML'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android"
+              android:width="108dp" android:height="108dp"
+              android:viewportWidth="652" android:viewportHeight="652">
+              <group android:translateX="65" android:translateY="91">
+                  <path android:fillColor="#B9D9FF" android:pathData="M236,268L190,112L300,252z" />
+                  <path android:fillColor="#FFFFFF" android:pathData="M92,330L236,268L300,252L360,184L392,192L430,216L388,226L348,326L232,358z" />
+                  <path android:fillColor="#DCECFF" android:pathData="M236,268L348,326L232,358z" />
+              </group>
+          </vector>
+          XML
+
+      - name: Compilar APK
+        working-directory: src
+        run: |
+          mkdir -p ~/.gradle
+          {
+            echo "org.gradle.jvmargs=-Xmx6g -Dfile.encoding=UTF-8"
+            echo "kotlin.daemon.jvmargs=-Xmx4g"
+          } >> ~/.gradle/gradle.properties
+          ./gradlew :app-thunderbird:assembleFossDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pomba-apk
+          path: src/app-thunderbird/build/outputs/apk/foss/debug/*.apk
+          if-no-files-found: error
